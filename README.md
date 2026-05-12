@@ -12,7 +12,7 @@ Scheduled Task), builds the production bundle, and registers a system-wide
 service that auto-starts on boot.
 
 ```bash
-git clone <this-repo> RdpClient
+git clone https://github.com/Tyler-Harker/RdpWebClient RdpClient
 cd RdpClient
 npm ci
 npm run service:install
