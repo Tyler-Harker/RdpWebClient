@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#0a0a0a"/>
+  <circle cx="256" cy="256" r="180" fill="#1f2937" stroke="#38bdf8" stroke-width="10"/>
+  <text x="256" y="290" text-anchor="middle" font-family="ui-monospace, monospace" font-weight="700" font-size="120" fill="#38bdf8">RDP</text>
+</svg>

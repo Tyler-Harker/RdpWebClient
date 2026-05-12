@@ -3,9 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/run-next.mjs dev",
     "build": "next build",
-    "start": "next start"
+    "start": "node scripts/run-next.mjs start",
+    "service:install": "node scripts/install-service.mjs install",
+    "service:uninstall": "node scripts/install-service.mjs uninstall",
+    "service:start": "node scripts/install-service.mjs start",
+    "service:stop": "node scripts/install-service.mjs stop",
+    "service:restart": "node scripts/install-service.mjs restart",
+    "service:status": "node scripts/install-service.mjs status",
+    "service:logs": "node scripts/install-service.mjs logs"
   },
   "dependencies": {
     "next": "16.2.6",
