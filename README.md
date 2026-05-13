@@ -18,10 +18,18 @@ npm ci
 npm run service:install
 ```
 
-You'll be prompted for the port (default `3000`) and bind address (default
-`127.0.0.1`). Hit Enter to accept defaults. The installer will offer to save
-your answers to `.env.local` so `npm run dev` / `npm run start` use the same
-port.
+You'll be prompted for:
+- **Port** (default `3000`)
+- **Bind address** (default `127.0.0.1`)
+- Whether to save those to `.env.local` so `npm run dev` / `npm run start`
+  use them too
+- (Linux only) Whether to also install the USB redirect helper, which
+  enables one-click "Grant access" in the form for USB device passthrough.
+  Default Y. Skip with `--no-usb-helper`.
+
+The single sudo prompt at the start of `service:install` covers all the
+privileged operations (systemd unit + USB helper) — you only type your
+password once.
 
 After install:
 
@@ -40,6 +48,7 @@ npm run service:uninstall
 # Skip prompts entirely, use the defaults / env / CLI flags
 npm run service:install -- --yes
 npm run service:install -- --port 5000 --host 127.0.0.1 --yes
+npm run service:install -- --yes --no-usb-helper     # service only, skip USB helper
 RDP_PORT=5000 npm run service:install -- --yes
 ```
 
@@ -77,6 +86,89 @@ A system service doesn't inherit `WAYLAND_DISPLAY` / `DISPLAY` /
 surface to draw on. Each session log starts with an `env: …` line showing
 what was detected — if that line is empty, the GUI session isn't reachable
 from the server's user context.
+
+### VAAPI / H.264 decode (Linux)
+
+FreeRDP's `gfx:avc444` codec path uses libavcodec for H.264 decode. When
+libavcodec picks a VAAPI hwaccel context and the system's VAAPI driver
+can't actually decode the stream (common on NVIDIA Blackwell + nvidia
+VAAPI shim, or some AMD/Intel combos), every frame fails with
+`status=-38 Function not implemented` and the session screen freezes.
+
+To avoid this, the launch code sets `LIBVA_DRIVER_NAME=""` in xfreerdp3's
+env by default, forcing libavcodec to fall back to its software H.264
+decoder (reliable, low CPU cost for RDP video).
+
+If your VAAPI actually works and you want hardware decoding, set
+`RDP_ENABLE_VAAPI=1` in the environment of the Next.js server (e.g. add
+`RDP_ENABLE_VAAPI=1` to `.env.local`, or `Environment=RDP_ENABLE_VAAPI=1`
+to the systemd unit).
+
+### USB redirection permissions (Linux)
+
+`/usb:id:VID:PID` uses libusb to claim the raw USB endpoint
+(`/dev/bus/usb/BUS/DEV`) **and the parent hub** (`/dev/bus/usb/BUS/001`).
+The kernel grants V4L2 access (for `/dev/video*`) to your active GUI
+session via ACL, but **not** the raw USB endpoints — that's what `urbdrc`
+needs. Without explicit permission you'll see `LIBUSB_ERROR_ACCESS` in the
+session log and the device won't forward.
+
+#### Recommended: install via `service:install`
+
+`npm run service:install` installs the USB helper by default (you'll be
+prompted, hit Enter to accept). If you've already installed the service
+and want to add the helper separately:
+
+```bash
+npm run usb-helper:install
+# or:
+sudo bash scripts/install-usb-helper.sh
+```
+
+This installs:
+
+- `/usr/local/bin/rdp-client-usb-grant` — root-owned helper (mode `0755`)
+- `/etc/sudoers.d/rdp-client-usb-grant` — passwordless sudoers entry **scoped
+  to that one binary** for the installing user
+- `/etc/udev/rules.d/70-rdp-client.rules` — seeded with the
+  `DRIVER=="hub"` line
+
+After install, the connection form shows a **Grant access** button per
+blocked device. Clicking it runs the helper via `sudo -n`, which:
+
+1. Validates `VID:PID` strictly (`^[0-9a-f]{4}:[0-9a-f]{4}$`)
+2. Appends the per-device `TAG+="uaccess"` line to the udev rule (if not
+   already present)
+3. Runs `setfacl u:<user>:rw` on the device node and its bus root hub for
+   immediate access (no replug required)
+4. Reloads udev rules and triggers a USB subsystem rescan
+
+To uninstall: `npm run usb-helper:uninstall` removes the udev rule and
+sudoers entry, then you can `sudo rm /usr/local/bin/rdp-client-usb-grant`.
+
+#### Security model
+
+- Helper only ever calls `setfacl` against `/dev/bus/usb/*` paths and
+  appends `uaccess` lines to its own managed rules file
+- Input validated by regex; no shell expansion
+- Sudoers entry grants the user passwordless `sudo` for **exactly one
+  binary path** — no wildcards, no arguments unrestricted (the helper
+  itself does the validation)
+- Net effect identical to what `uaccess` already grants the active session
+  user; this just automates the per-device rule churn
+
+#### Manual fallback (if you don't want the helper)
+
+The form's "Show manual fix" panel still emits a `sudo tee`-style
+one-liner you can run yourself.
+
+#### Alternative: skip USB entirely
+
+For webcams, **Camera redirection (RDPECAM)** uses V4L2 (already
+permissioned via session ACL) instead of libusb, and leaves the camera
+available locally too. Trade-off: RDPECAM needs Windows 11 / recent
+Server on the remote side, and FreeRDP's `rdpecam-v4l` client is still
+relatively new (occasional encoder restarts).
 
 ## Development
 

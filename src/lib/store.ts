@@ -43,8 +43,11 @@ export function isSealed(p: PasswordRef): p is Sealed {
   );
 }
 
+export type ConnectionKind = "rdp" | "ssh";
+
 export type Connection = {
   id: string;
+  kind: ConnectionKind;
   name: string;
   host: string;
   username: string;
@@ -52,6 +55,9 @@ export type Connection = {
   password: PasswordRef;
   flags: FreerdpFlags;
   extraArgs: string[];
+  usbDevices: string[];
+  cameraRedirect: boolean;
+  port?: number;
   createdAt: string;
   updatedAt: string;
   dynamicResolution?: boolean;
@@ -88,6 +94,7 @@ export type PublicConnection = Omit<
   Connection,
   "password" | "dynamicResolution"
 > & {
+  kind: ConnectionKind;
   hasPassword: true;
 };
 
@@ -209,13 +216,21 @@ export function toPublic(c: Connection): PublicConnection {
     password: _password,
     dynamicResolution: _legacy,
     flags,
+    usbDevices,
+    cameraRedirect,
+    kind,
+    port,
     ...rest
   } = c;
   void _password;
   void _legacy;
   return {
     ...rest,
+    kind: kind ?? "rdp",
+    port,
     flags: normalizeFlags({ flags, dynamicResolution: _legacy }),
+    usbDevices: Array.isArray(usbDevices) ? usbDevices : [],
+    cameraRedirect: typeof cameraRedirect === "boolean" ? cameraRedirect : false,
     hasPassword: true,
   };
 }
@@ -225,11 +240,21 @@ export async function listConnections(): Promise<PublicConnection[]> {
   return store.connections.map(toPublic);
 }
 
+function normalizeConnection(c: Connection): Connection {
+  return {
+    ...c,
+    kind: c.kind ?? "rdp",
+    flags: normalizeFlags(c),
+    usbDevices: Array.isArray(c.usbDevices) ? c.usbDevices : [],
+    cameraRedirect: typeof c.cameraRedirect === "boolean" ? c.cameraRedirect : false,
+  };
+}
+
 export async function getConnection(id: string): Promise<Connection | null> {
   const store = await readStore();
   const c = store.connections.find((c) => c.id === id);
   if (!c) return null;
-  return { ...c, flags: normalizeFlags(c) };
+  return normalizeConnection(c);
 }
 
 export async function decryptPassword(c: Connection): Promise<string> {
@@ -239,6 +264,7 @@ export async function decryptPassword(c: Connection): Promise<string> {
 }
 
 type ConnectionInput = {
+  kind?: ConnectionKind;
   name: string;
   host: string;
   username: string;
@@ -246,6 +272,9 @@ type ConnectionInput = {
   password: string;
   flags: FreerdpFlags;
   extraArgs: string[];
+  usbDevices: string[];
+  cameraRedirect: boolean;
+  port?: number;
 };
 
 export async function createConnection(
@@ -254,8 +283,10 @@ export async function createConnection(
   const store = await readStore();
   const key = store.protection === "passphrase" ? requireSealKey() : null;
   const now = new Date().toISOString();
+  const kind: ConnectionKind = input.kind ?? "rdp";
   const c: Connection = {
     id: randomUUID(),
+    kind,
     name: input.name,
     host: input.host,
     username: input.username,
@@ -263,6 +294,9 @@ export async function createConnection(
     password: sealPassword(input.password, key),
     flags: input.flags,
     extraArgs: input.extraArgs,
+    usbDevices: input.usbDevices,
+    cameraRedirect: input.cameraRedirect,
+    port: kind === "ssh" ? (input.port ?? 22) : input.port,
     createdAt: now,
     updatedAt: now,
   };
@@ -282,12 +316,17 @@ export async function updateConnection(
   const existing = store.connections[idx];
   const updated: Connection = {
     ...existing,
+    kind: input.kind ?? existing.kind ?? "rdp",
     name: input.name ?? existing.name,
     host: input.host ?? existing.host,
     username: input.username ?? existing.username,
     domain: input.domain ?? existing.domain,
     flags: input.flags ?? normalizeFlags(existing),
     extraArgs: input.extraArgs ?? existing.extraArgs,
+    usbDevices: input.usbDevices ?? existing.usbDevices ?? [],
+    cameraRedirect:
+      input.cameraRedirect ?? existing.cameraRedirect ?? false,
+    port: input.port ?? existing.port,
     password:
       input.password && input.password.length > 0
         ? sealPassword(input.password, key)

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { canRead, getConnection } from "@/lib/store";
-import { publicSession, startSession } from "@/lib/sessions";
+import { publicSession, startConnectionSession } from "@/lib/sessions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,6 +24,6 @@ export async function POST(req: Request) {
   if (!conn) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
-  const session = await startSession(conn);
+  const session = await startConnectionSession(conn);
   return NextResponse.json({ session: publicSession(session) }, { status: 201 });
 }

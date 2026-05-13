@@ -12,7 +12,9 @@
     "service:stop": "node scripts/install-service.mjs stop",
     "service:restart": "node scripts/install-service.mjs restart",
     "service:status": "node scripts/install-service.mjs status",
-    "service:logs": "node scripts/install-service.mjs logs"
+    "service:logs": "node scripts/install-service.mjs logs",
+    "usb-helper:install": "bash scripts/install-usb-helper.sh",
+    "usb-helper:uninstall": "sudo /usr/local/bin/rdp-client-usb-grant --uninstall"
   },
   "dependencies": {
     "next": "16.2.6",

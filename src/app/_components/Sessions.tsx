@@ -7,6 +7,7 @@ type Props = {
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onKill: (id: string) => void;
+  onForceKill: (id: string) => void;
   onPurge: (id: string) => void;
 };
 
@@ -15,6 +16,7 @@ export function SessionsPanel({
   selectedId,
   onSelect,
   onKill,
+  onForceKill,
   onPurge,
 }: Props) {
   return (
@@ -56,18 +58,31 @@ export function SessionsPanel({
                   </div>
                 </button>
                 {s.status === "running" ? (
-                  <button
-                    onClick={() => onKill(s.id)}
-                    title="Kill"
-                    className="rounded px-1.5 py-0.5 text-xs opacity-0 hover:bg-red-500/20 hover:text-red-300 group-hover:opacity-100"
-                  >
-                    kill
-                  </button>
+                  <div className="flex items-center gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100">
+                    <button
+                      onClick={() => onKill(s.id)}
+                      title="Send SIGTERM, auto-escalate to SIGKILL after 3s"
+                      className="rounded px-1.5 py-0.5 text-xs hover:bg-red-500/20 hover:text-red-300"
+                    >
+                      kill
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (confirm("Force-kill (SIGKILL) PID " + s.pid + "?")) {
+                          onForceKill(s.id);
+                        }
+                      }}
+                      title="Force SIGKILL now (no escalation wait)"
+                      className="rounded px-1.5 py-0.5 text-xs hover:bg-red-500/30 hover:text-red-200"
+                    >
+                      force
+                    </button>
+                  </div>
                 ) : (
                   <button
                     onClick={() => onPurge(s.id)}
                     title="Remove"
-                    className="rounded px-1.5 py-0.5 text-xs opacity-0 hover:bg-white/10 group-hover:opacity-100"
+                    className="rounded px-1.5 py-0.5 text-xs opacity-100 hover:bg-white/10 lg:opacity-0 lg:group-hover:opacity-100"
                   >
                     ✕
                   </button>

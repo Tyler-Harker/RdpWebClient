@@ -91,7 +91,11 @@ const ENV = (() => {
   }
 })();
 
-const HELP = `Usage: node scripts/install-service.mjs <command> [--port N] [--host H] [--yes]
+let INSTALL_USB_HELPER = !(
+  CLI["no-usb-helper"] !== undefined || CLI["skip-usb-helper"] !== undefined
+);
+
+const HELP = `Usage: node scripts/install-service.mjs <command> [--port N] [--host H] [--yes] [--no-usb-helper]
 Commands:
   install     Build production bundle and install/start the system service
   uninstall   Stop and remove the system service
@@ -103,9 +107,15 @@ Commands:
   render      Print the service unit/plist/task that would be installed (no sudo)
 
 Interactive mode:
-  Running 'install' from a terminal prompts for port and host (defaults
-  pre-filled from existing config). Skip prompts with --yes or by passing
-  explicit --port / --host.
+  Running 'install' from a terminal prompts for port, host, and (Linux only)
+  whether to also install the USB redirect helper. Skip prompts with --yes
+  or by passing explicit --port / --host / --no-usb-helper.
+
+USB helper (Linux):
+  Installs /usr/local/bin/rdp-client-usb-grant + a scoped sudoers entry so
+  the form's "Grant access" button works one-click. Pass --no-usb-helper
+  to skip. On uninstall, the helper is removed too unless --keep-usb-helper
+  is passed.
 
 Port/host resolution (first wins):
   1. --port / --host CLI flags
@@ -224,12 +234,43 @@ WantedBy=multi-user.target
 `;
 }
 
+const USB_HELPER_INSTALLER = path.join(
+  PROJECT_ROOT,
+  "scripts",
+  "install-usb-helper.sh",
+);
+const USB_HELPER_BIN = "/usr/local/bin/rdp-client-usb-grant";
+
+function installUsbHelperLinux() {
+  if (!existsSync(USB_HELPER_INSTALLER)) {
+    warn(`USB helper installer missing at ${USB_HELPER_INSTALLER}; skipping.`);
+    return;
+  }
+  info("Installing USB redirect helper (sudo, reuses cached credentials)…");
+  const ok2 = tryRun("sudo", ["-E", "bash", USB_HELPER_INSTALLER]);
+  if (ok2) {
+    ok("USB helper installed — 'Grant access' button will be enabled in the form.");
+  } else {
+    warn("USB helper install failed (continuing). You can re-run later with 'npm run usb-helper:install'.");
+  }
+}
+
+function uninstallUsbHelperLinux() {
+  if (existsSync(USB_HELPER_BIN)) {
+    tryRun("sudo", [USB_HELPER_BIN, "--uninstall"]);
+    tryRun("sudo", ["rm", "-f", USB_HELPER_BIN]);
+    ok("USB helper removed");
+  }
+}
+
 const linuxOps = {
   install() {
     ensureBuilt();
     const tmp = path.join(PROJECT_ROOT, `.${SERVICE_NAME}.service`);
     writeFileSync(tmp, linuxUnit());
-    info(`Installing ${LINUX_UNIT} (sudo required)`);
+    info("Asking for sudo once (will be cached for the rest of the install)…");
+    run("sudo", ["-v"]);
+    info(`Installing ${LINUX_UNIT}`);
     run("sudo", ["install", "-m", "0644", tmp, LINUX_UNIT]);
     try {
       unlinkSync(tmp);
@@ -237,6 +278,7 @@ const linuxOps = {
     run("sudo", ["systemctl", "daemon-reload"]);
     run("sudo", ["systemctl", "enable", "--now", `${SERVICE_NAME}.service`]);
     ok("Service installed and started");
+    if (INSTALL_USB_HELPER) installUsbHelperLinux();
     info(`Status: sudo systemctl status ${SERVICE_NAME}`);
     info(`Logs:   sudo journalctl -u ${SERVICE_NAME} -f`);
     info(`URL:    http://${ENV.HOST}:${ENV.PORT}`);
@@ -245,6 +287,7 @@ const linuxOps = {
     tryRun("sudo", ["systemctl", "disable", "--now", `${SERVICE_NAME}.service`]);
     if (existsSync(LINUX_UNIT)) run("sudo", ["rm", "-f", LINUX_UNIT]);
     tryRun("sudo", ["systemctl", "daemon-reload"]);
+    if (!CLI["keep-usb-helper"]) uninstallUsbHelperLinux();
     ok("Service uninstalled");
   },
   start() {
@@ -516,7 +559,24 @@ async function promptInstallConfig() {
       ).trim();
       if (ans) ENV.HOST = ans;
     }
+    if (PLAT === "linux" && CLI["no-usb-helper"] === undefined) {
+      const def = INSTALL_USB_HELPER ? "Y/n" : "y/N";
+      const ans = (
+        await rl.question(
+          `  Install USB redirect helper for one-click "Grant access"? [${def}]: `,
+        )
+      )
+        .trim()
+        .toLowerCase();
+      if (ans === "n" || ans === "no") INSTALL_USB_HELPER = false;
+      else if (ans === "y" || ans === "yes") INSTALL_USB_HELPER = true;
+    }
     console.log(`→ Resolved: PORT=${ENV.PORT} HOST=${ENV.HOST}`);
+    if (PLAT === "linux") {
+      console.log(
+        `→ USB helper: ${INSTALL_USB_HELPER ? "install" : "skip"}`,
+      );
+    }
 
     if (askSave) {
       const envFile = path.join(PROJECT_ROOT, ".env.local");

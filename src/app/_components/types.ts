@@ -59,17 +59,65 @@ export const FLAG_META: {
   },
 ];
 
+export type ConnectionKind = "rdp" | "ssh";
+
 export type PublicConnection = {
   id: string;
+  kind: ConnectionKind;
   name: string;
   host: string;
   username: string;
   domain: string;
   flags: FreerdpFlags;
   extraArgs: string[];
+  usbDevices: string[];
+  cameraRedirect: boolean;
+  port?: number;
   hasPassword: true;
   createdAt: string;
   updatedAt: string;
+};
+
+export type UsbKind = "camera" | "audio" | "input" | "storage" | "other";
+
+export type UsbDevice = {
+  id: string;
+  vendorId: string;
+  productId: string;
+  vendor?: string;
+  product?: string;
+  bus: string;
+  address: string;
+  kind: UsbKind;
+  interfaceClasses: string[];
+  deviceAccessible: boolean;
+  hubAccessible: boolean;
+  redirectReady: boolean;
+};
+
+export type FreerdpFeatures = {
+  available: boolean;
+  binPath: string | null;
+  version: string | null;
+  libraryPath: string | null;
+  channels: {
+    urbdrc: boolean;
+    rdpecam: boolean;
+    audin: boolean;
+    rdpsnd: boolean;
+  };
+};
+
+export type UsbHelperStatus = {
+  installed: boolean;
+  callable: boolean;
+  reason?: string;
+};
+
+export type HostInfo = {
+  freerdp: FreerdpFeatures;
+  usbDevices: UsbDevice[];
+  usbHelper: UsbHelperStatus;
 };
 
 export type SessionInfo = {

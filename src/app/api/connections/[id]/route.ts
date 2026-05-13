@@ -4,8 +4,22 @@ import {
   canRead,
   deleteConnection,
   updateConnection,
+  type ConnectionKind,
   type FreerdpFlags,
 } from "@/lib/store";
+
+function parseKind(input: unknown): ConnectionKind | undefined {
+  if (input === "ssh") return "ssh";
+  if (input === "rdp") return "rdp";
+  return undefined;
+}
+
+function parsePort(input: unknown): number | undefined {
+  if (input === undefined || input === null || input === "") return undefined;
+  const n = typeof input === "number" ? input : Number(input);
+  if (!Number.isFinite(n) || n <= 0 || n > 65535) return undefined;
+  return Math.floor(n);
+}
 
 function parseFlags(input: unknown): FreerdpFlags | undefined {
   if (!input || typeof input !== "object") return undefined;
@@ -49,6 +63,7 @@ export async function PUT(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
   const patch = {
+    kind: parseKind(body.kind),
     name: typeof body.name === "string" ? body.name.trim() : undefined,
     host: typeof body.host === "string" ? body.host.trim() : undefined,
     username:
@@ -62,6 +77,16 @@ export async function PUT(req: Request, ctx: Ctx) {
     extraArgs: Array.isArray(body.extraArgs)
       ? (body.extraArgs as unknown[]).map((s) => String(s))
       : undefined,
+    usbDevices: Array.isArray(body.usbDevices)
+      ? (body.usbDevices as unknown[])
+          .map((s) => String(s).trim().toLowerCase())
+          .filter((s) => /^[0-9a-f]{4}:[0-9a-f]{4}$/.test(s))
+      : undefined,
+    cameraRedirect:
+      typeof body.cameraRedirect === "boolean"
+        ? body.cameraRedirect
+        : undefined,
+    port: parsePort(body.port),
   };
   const updated = await updateConnection(id, patch);
   if (!updated) {

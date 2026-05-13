@@ -98,6 +98,10 @@ export function App() {
     await fetch(`/api/sessions/${id}`, { method: "DELETE" });
     refreshSessions();
   }
+  async function forceKillSession(id: string) {
+    await fetch(`/api/sessions/${id}?force=1`, { method: "DELETE" });
+    refreshSessions();
+  }
   async function purgeSession(id: string) {
     await fetch(`/api/sessions/${id}?purge=1`, { method: "DELETE" });
     if (selectedSession === id) setSelectedSession(null);
@@ -125,7 +129,7 @@ export function App() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <header className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+      <header className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-3 sm:px-4">
         <div className="flex items-center gap-2">
           <div className="grid h-7 w-7 place-items-center rounded-md bg-sky-500/20 text-sky-300">
             ▢
@@ -137,7 +141,7 @@ export function App() {
             onClick={() => setEditing(null)}
             className="rounded-lg bg-sky-500 px-3 py-1.5 text-sm font-medium text-black hover:bg-sky-400"
           >
-            + New connection
+            + New<span className="hidden sm:inline"> connection</span>
           </button>
           {protection === "passphrase" ? (
             <button
@@ -166,7 +170,7 @@ export function App() {
               <div>
                 <p className="text-lg font-medium">No connections yet</p>
                 <p className="mt-1 text-sm opacity-60">
-                  Add an RDP connection to launch xfreerdp3 with one click.
+                  Add an RDP or SSH connection and launch it with one click.
                 </p>
                 <button
                   onClick={() => setEditing(null)}
@@ -185,15 +189,28 @@ export function App() {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h3 className="truncate text-base font-semibold">
-                        {c.name}
-                      </h3>
+                      <div className="flex items-center gap-2">
+                        <h3 className="truncate text-base font-semibold">
+                          {c.name}
+                        </h3>
+                        <span
+                          className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
+                            c.kind === "ssh"
+                              ? "bg-violet-500/20 text-violet-300"
+                              : "bg-sky-500/20 text-sky-300"
+                          }`}
+                        >
+                          {c.kind === "ssh" ? "SSH" : "RDP"}
+                        </span>
+                      </div>
                       <p className="truncate text-xs opacity-60">
                         {c.username}
-                        {c.domain ? `@${c.domain}` : ""} → {c.host}
+                        {c.kind === "ssh"
+                          ? `@${c.host}${c.port && c.port !== 22 ? `:${c.port}` : ""}`
+                          : `${c.domain ? `@${c.domain}` : ""} → ${c.host}`}
                       </p>
                     </div>
-                    <div className="flex items-center gap-1 opacity-0 transition group-hover:opacity-100">
+                    <div className="flex items-center gap-1 opacity-100 transition lg:opacity-0 lg:group-hover:opacity-100">
                       <IconBtn
                         title="Edit"
                         onClick={() => setEditing(c)}
@@ -211,11 +228,13 @@ export function App() {
                     </div>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-1 text-[10px]">
-                    {FLAG_META.filter((f) => c.flags[f.key]).map((f) => (
-                      <Tag key={f.key} title={f.description}>
-                        {f.arg}
-                      </Tag>
-                    ))}
+                    {c.kind === "ssh"
+                      ? null
+                      : FLAG_META.filter((f) => c.flags[f.key]).map((f) => (
+                          <Tag key={f.key} title={f.description}>
+                            {f.arg}
+                          </Tag>
+                        ))}
                     {c.extraArgs.map((a, i) => (
                       <Tag key={`x${i}`}>{a}</Tag>
                     ))}
@@ -224,7 +243,7 @@ export function App() {
                     onClick={() => launch(c)}
                     className="mt-4 w-full rounded-lg bg-emerald-500/90 px-3 py-2 text-sm font-medium text-black hover:bg-emerald-400"
                   >
-                    Launch
+                    {c.kind === "ssh" ? "Open terminal" : "Launch"}
                   </button>
                 </li>
               ))}
@@ -239,6 +258,7 @@ export function App() {
               selectedId={selectedSession}
               onSelect={setSelectedSession}
               onKill={killSession}
+              onForceKill={forceKillSession}
               onPurge={purgeSession}
             />
             <div className="border-t border-white/10 min-h-0">

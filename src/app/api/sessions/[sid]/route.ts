@@ -31,10 +31,11 @@ export async function DELETE(req: Request, ctx: Ctx) {
   const { sid } = await ctx.params;
   const url = new URL(req.url);
   const purge = url.searchParams.get("purge") === "1";
+  const force = url.searchParams.get("force") === "1";
   if (purge) {
     const ok = removeSession(sid);
     return NextResponse.json({ ok });
   }
-  const ok = killSession(sid);
+  const ok = killSession(sid, force);
   return NextResponse.json({ ok });
 }
